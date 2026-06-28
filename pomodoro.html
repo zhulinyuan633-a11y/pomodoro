@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍅 番茄钟</title>
+<style>
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --text: #e0e0e0;
+    --text-secondary: #8888aa;
+    --work: #ff6347;
+    --work-glow: rgba(255, 99, 71, 0.35);
+    --short-break: #4ecdc4;
+    --short-break-glow: rgba(78, 205, 196, 0.35);
+    --long-break: #7c5ce7;
+    --long-break-glow: rgba(124, 92, 231, 0.35);
+    --ring-bg: #222240;
+    --btn-bg: #252540;
+    --btn-hover: #2e2e50;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+  }
+
+  /* 背景装饰 */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(ellipse at center, rgba(124, 92, 231, 0.06) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  /* --- 模式切换标签 --- */
+  .mode-tabs {
+    display: flex;
+    background: var(--surface);
+    border-radius: 40px;
+    padding: 5px;
+    gap: 2px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+  }
+
+  .mode-tab {
+    padding: 10px 24px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 36px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+    letter-spacing: 0.3px;
+  }
+
+  .mode-tab:hover { color: var(--text); }
+  .mode-tab.active {
+    background: var(--btn-bg);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+
+  .mode-tab.work.active {
+    color: var(--work);
+    box-shadow: 0 0 16px var(--work-glow);
+  }
+  .mode-tab.short-break.active {
+    color: var(--short-break);
+    box-shadow: 0 0 16px var(--short-break-glow);
+  }
+  .mode-tab.long-break.active {
+    color: var(--long-break);
+    box-shadow: 0 0 16px var(--long-break-glow);
+  }
+
+  /* --- 计时器圆环 --- */
+  .timer-container {
+    position: relative;
+    width: 320px;
+    height: 320px;
+  }
+
+  .ring-svg {
+    transform: rotate(-90deg);
+    width: 100%;
+    height: 100%;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--work);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear, stroke 0.5s ease;
+  }
+
+  .ring-progress.work { stroke: var(--work); filter: drop-shadow(0 0 8px var(--work-glow)); }
+  .ring-progress.short-break { stroke: var(--short-break); filter: drop-shadow(0 0 8px var(--short-break-glow)); }
+  .ring-progress.long-break { stroke: var(--long-break); filter: drop-shadow(0 0 8px var(--long-break-glow)); }
+  .ring-progress.paused { transition: none; }
+
+  .timer-display {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+
+  .time {
+    font-size: 72px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', 'Microsoft YaHei', monospace;
+    line-height: 1;
+  }
+
+  .time-label {
+    font-size: 14px;
+    color: var(--text-secondary);
+    margin-top: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* --- 控制按钮 --- */
+  .controls {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+
+  .btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    background: var(--btn-bg);
+    color: var(--text);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  }
+
+  .btn:hover {
+    background: var(--btn-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+  }
+  .btn:active { transform: translateY(0); }
+
+  .btn-play {
+    width: 72px; height: 72px;
+    font-size: 28px;
+    background: var(--work);
+    color: #fff;
+    box-shadow: 0 4px 20px var(--work-glow);
+  }
+  .btn-play:hover {
+    background: #ff7b6b;
+    box-shadow: 0 6px 28px var(--work-glow);
+  }
+  .btn-play.running {
+    background: #ff6347cc;
+  }
+
+  .btn-reset {
+    width: 44px; height: 44px;
+    font-size: 16px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+  }
+  .btn-reset:hover { color: var(--text); background: var(--btn-bg); }
+
+  /* --- 统计信息 --- */
+  .stats {
+    display: flex;
+    gap: 28px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .stat-item {
+    text-align: center;
+  }
+
+  .stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.2;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+
+  /* --- 设置面板 --- */
+  .settings-toggle {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    z-index: 10;
+  }
+  .settings-toggle:hover { color: var(--text); background: var(--btn-hover); }
+
+  .settings-panel {
+    position: fixed;
+    top: 80px;
+    right: 24px;
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 24px;
+    z-index: 10;
+    display: none;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 260px;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.4);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .settings-panel.open { display: flex; }
+
+  .setting-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .setting-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .setting-input {
+    width: 64px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: var(--btn-bg);
+    color: var(--text);
+    font-size: 14px;
+    text-align: center;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .setting-input:focus { border-color: var(--long-break); }
+
+  .sound-toggle {
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: var(--btn-bg);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+  .sound-toggle:hover { background: var(--btn-hover); }
+  .sound-toggle.on { border-color: var(--short-break); color: var(--short-break); }
+
+  /* --- 完成动画 --- */
+  @keyframes pulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-50%, -50%) scale(1.06); }
+  }
+  .timer-display.finished { animation: pulse 0.6s ease-in-out 6; }
+
+  /* 响应式 */
+  @media (max-width: 400px) {
+    .timer-container { width: 260px; height: 260px; }
+    .time { font-size: 56px; }
+    .mode-tab { padding: 8px 14px; font-size: 12px; }
+    .btn { width: 48px; height: 48px; font-size: 18px; }
+    .btn-play { width: 60px; height: 60px; font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 模式切换 -->
+  <div class="mode-tabs">
+    <button class="mode-tab work active" data-mode="work">🍅 专注</button>
+    <button class="mode-tab short-break" data-mode="short-break">☕ 小休</button>
+    <button class="mode-tab long-break" data-mode="long-break">🌿 长休</button>
+  </div>
+
+  <!-- 计时器 -->
+  <div class="timer-container">
+    <svg class="ring-svg" viewBox="0 0 300 300">
+      <circle class="ring-bg" cx="150" cy="150" r="138"/>
+      <circle class="ring-progress work" id="ring" cx="150" cy="150" r="138"
+              stroke-dasharray="867.08" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display" id="timerDisplay">
+      <div class="time" id="timeText">25:00</div>
+      <div class="time-label" id="timeLabel">专注</div>
+    </div>
+  </div>
+
+  <!-- 控制 -->
+  <div class="controls">
+    <button class="btn btn-reset" id="btnReset" title="重置">↺</button>
+    <button class="btn btn-play" id="btnPlay" title="开始">▶</button>
+    <button class="btn btn-reset" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats">
+    <div class="stat-item">
+      <div class="stat-value" id="todayCount">0</div>
+      <div class="stat-label">今日番茄</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="totalCount">0</div>
+      <div class="stat-label">总计番茄</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="focusTime">0m</div>
+      <div class="stat-label">专注时长</div>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<button class="settings-toggle" id="btnSettings" title="设置">⚙</button>
+<div class="settings-panel" id="settingsPanel">
+  <div class="setting-row">
+    <span class="setting-label">🍅 专注时长 (分)</span>
+    <input class="setting-input" type="number" id="workDuration" value="25" min="1" max="120">
+  </div>
+  <div class="setting-row">
+    <span class="setting-label">☕ 小休时长 (分)</span>
+    <input class="setting-input" type="number" id="shortBreakDuration" value="5" min="1" max="60">
+  </div>
+  <div class="setting-row">
+    <span class="setting-label">🌿 长休时长 (分)</span>
+    <input class="setting-input" type="number" id="longBreakDuration" value="15" min="1" max="60">
+  </div>
+  <div class="setting-row">
+    <span class="setting-label">🔔 提示音</span>
+    <button class="sound-toggle on" id="btnSoundToggle">开启</button>
+  </div>
+  <div class="setting-row">
+    <span class="setting-label">🔔 桌面通知</span>
+    <button class="sound-toggle on" id="btnNotifyToggle">开启</button>
+  </div>
+</div>
+
+<script>
+  // ========== 状态 ==========
+  const CIRCUMFERENCE = 2 * Math.PI * 138; // ~867.08
+
+  const state = {
+    mode: 'work',           // 'work' | 'short-break' | 'long-break'
+    running: false,
+    timeLeft: 25 * 60,      // 秒
+    totalTime: 25 * 60,
+    timerId: null,
+    // 时长配置
+    durations: {
+      work: 25 * 60,
+      'short-break': 5 * 60,
+      'long-break': 15 * 60,
+    },
+    // 统计
+    todayCount: 0,
+    totalCount: 0,
+    focusMinutes: 0,
+    // 设置
+    soundEnabled: true,
+    notifyEnabled: true,
+  };
+
+  // ========== DOM 引用 ==========
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+
+  const ring = $('#ring');
+  const timeText = $('#timeText');
+  const timeLabel = $('#timeLabel');
+  const timerDisplay = $('#timerDisplay');
+  const btnPlay = $('#btnPlay');
+  const btnReset = $('#btnReset');
+  const btnSkip = $('#btnSkip');
+  const btnSettings = $('#btnSettings');
+  const settingsPanel = $('#settingsPanel');
+  const modeTabs = $$('.mode-tab');
+
+  // ========== 持久化 ==========
+  function saveStats() {
+    const data = {
+      todayCount: state.todayCount,
+      totalCount: state.totalCount,
+      focusMinutes: state.focusMinutes,
+      todayDate: new Date().toDateString(),
+      durations: {
+        work: state.durations.work / 60,
+        'short-break': state.durations['short-break'] / 60,
+        'long-break': state.durations['long-break'] / 60,
+      },
+      soundEnabled: state.soundEnabled,
+      notifyEnabled: state.notifyEnabled,
+    };
+    localStorage.setItem('pomodoro-state', JSON.stringify(data));
+  }
+
+  function loadStats() {
+    try {
+      const raw = localStorage.getItem('pomodoro-state');
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      // 检查是否是今天
+      if (data.todayDate === new Date().toDateString()) {
+        state.todayCount = data.todayCount || 0;
+      } else {
+        state.todayCount = 0;
+      }
+      state.totalCount = data.totalCount || 0;
+      state.focusMinutes = data.focusMinutes || 0;
+      // 加载时长
+      if (data.durations) {
+        state.durations.work = (data.durations.work || 25) * 60;
+        state.durations['short-break'] = (data.durations['short-break'] || 5) * 60;
+        state.durations['long-break'] = (data.durations['long-break'] || 15) * 60;
+        $('#workDuration').value = data.durations.work || 25;
+        $('#shortBreakDuration').value = data.durations['short-break'] || 5;
+        $('#longBreakDuration').value = data.durations['long-break'] || 15;
+      }
+      state.soundEnabled = data.soundEnabled !== false;
+      state.notifyEnabled = data.notifyEnabled !== false;
+      updateSoundToggleUI();
+      updateNotifyToggleUI();
+      state.timeLeft = state.durations[state.mode];
+      state.totalTime = state.durations[state.mode];
+      updateDisplay();
+      updateRing(true);
+      updateStats();
+    } catch (e) { /* ignore */ }
+  }
+
+  // ========== 显示更新 ==========
+  function formatTime(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function updateDisplay() {
+    timeText.textContent = formatTime(state.timeLeft);
+  }
+
+  function updateRing(instant = false) {
+    const progress = state.timeLeft / state.totalTime;
+    const offset = CIRCUMFERENCE * (1 - progress);
+
+    if (instant) {
+      ring.style.transition = 'none';
+      ring.classList.add('paused');
+    } else {
+      ring.style.transition = 'stroke-dashoffset 1s linear';
+      ring.classList.remove('paused');
+    }
+
+    ring.setAttribute('stroke-dashoffset', offset);
+
+    // 更新颜色类
+    ring.classList.remove('work', 'short-break', 'long-break');
+    ring.classList.add(state.mode);
+  }
+
+  function updateModeUI() {
+    modeTabs.forEach(tab => {
+      tab.classList.remove('active');
+      if (tab.dataset.mode === state.mode) tab.classList.add('active');
+    });
+
+    const labels = { work: '专注', 'short-break': '小休', 'long-break': '长休' };
+    timeLabel.textContent = labels[state.mode];
+
+    updateRing(true);
+  }
+
+  function updatePlayButton() {
+    if (state.running) {
+      btnPlay.textContent = '⏸';
+      btnPlay.classList.add('running');
+    } else {
+      btnPlay.textContent = '▶';
+      btnPlay.classList.remove('running');
+    }
+  }
+
+  function updateStats() {
+    $('#todayCount').textContent = state.todayCount;
+    $('#totalCount').textContent = state.totalCount;
+    const hours = Math.floor(state.focusMinutes / 60);
+    const mins = state.focusMinutes % 60;
+    if (hours > 0) {
+      $('#focusTime').textContent = `${hours}h${mins > 0 ? mins + 'm' : ''}`;
+    } else {
+      $('#focusTime').textContent = `${mins}m`;
+    }
+  }
+
+  function updateSoundToggleUI() {
+    const btn = $('#btnSoundToggle');
+    btn.textContent = state.soundEnabled ? '开启' : '关闭';
+    btn.classList.toggle('on', state.soundEnabled);
+    btn.classList.toggle('off', !state.soundEnabled);
+  }
+
+  function updateNotifyToggleUI() {
+    const btn = $('#btnNotifyToggle');
+    btn.textContent = state.notifyEnabled ? '开启' : '关闭';
+    btn.classList.toggle('on', state.notifyEnabled);
+    btn.classList.toggle('off', !state.notifyEnabled);
+  }
+
+  // ========== 音效 ==========
+  function playAlarm() {
+    if (!state.soundEnabled) return;
+
+    // 使用 Web Audio API 生成悦耳的提示音
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+      // 三连音旋律 (C5-E5-G5)
+      const notes = [523.25, 659.25, 783.99];
+      const noteDuration = 0.18;
+      const gap = 0.06;
+
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.3, ctx.currentTime + i * (noteDuration + gap));
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + i * (noteDuration + gap) + noteDuration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * (noteDuration + gap));
+        osc.stop(ctx.currentTime + i * (noteDuration + gap) + noteDuration);
+      });
+
+      // 最后的长音
+      setTimeout(() => {
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'triangle';
+        osc2.frequency.value = 1046.5; // C6
+        gain2.gain.setValueAtTime(0.4, ctx.currentTime);
+        gain2.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.6);
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        osc2.start(ctx.currentTime);
+        osc2.stop(ctx.currentTime + 0.6);
+      }, 750);
+    } catch (e) { /* 静默失败 */ }
+  }
+
+  // ========== 通知 ==========
+  function sendNotification(title, body) {
+    if (!state.notifyEnabled) return;
+    if (!('Notification' in window)) return;
+
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '🍅', silent: true });
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then(perm => {
+        if (perm === 'granted') {
+          new Notification(title, { body, icon: '🍅', silent: true });
+        }
+      });
+    }
+  }
+
+  // ========== 计时逻辑 ==========
+  function startTimer() {
+    if (state.running) return;
+    state.running = true;
+    updatePlayButton();
+    updateRing(); // 启动 CSS transition
+
+    const tick = () => {
+      if (!state.running) return;
+
+      state.timeLeft--;
+
+      if (state.timeLeft <= 0) {
+        // 使用精确的 RAF 来更新最后一帧
+        state.timeLeft = 0;
+        updateDisplay();
+        updateRing(true);
+        finishTimer();
+        return;
+      }
+
+      updateDisplay();
+      state.timerId = requestAnimationFrame(() => {
+        // 每秒 tick 一次
+        if (!state._lastTick || Date.now() - state._lastTick >= 1000) {
+          state._lastTick = Date.now();
+          tick();
+        } else {
+          state.timerId = setTimeout(tick, Math.max(0, 1000 - (Date.now() - state._lastTick)));
+        }
+      });
+    };
+
+    state._lastTick = Date.now() - 1000; // 立即执行第一次 tick
+    tick();
+  }
+
+  function pauseTimer() {
+    state.running = false;
+    if (state.timerId) {
+      clearTimeout(state.timerId);
+      cancelAnimationFrame(state.timerId);
+      state.timerId = null;
+    }
+    updatePlayButton();
+    updateRing(true);
+  }
+
+  function resetTimer() {
+    const wasRunning = state.running;
+    pauseTimer();
+    state.timeLeft = state.durations[state.mode];
+    state.totalTime = state.durations[state.mode];
+    updateDisplay();
+    updateRing(true);
+    updatePlayButton();
+    timerDisplay.classList.remove('finished');
+  }
+
+  function finishTimer() {
+    pauseTimer();
+    state.timeLeft = state.durations[state.mode];
+    state.totalTime = state.durations[state.mode];
+
+    // 动画
+    timerDisplay.classList.add('finished');
+    setTimeout(() => timerDisplay.classList.remove('finished'), 3600);
+
+    // 统计
+    if (state.mode === 'work') {
+      state.todayCount++;
+      state.totalCount++;
+      state.focusMinutes += state.durations.work / 60;
+      sendNotification('🍅 番茄完成！', `你已完成 ${state.todayCount} 个番茄钟，太棒了！`);
+    } else {
+      sendNotification('⏰ 休息结束', '准备好了吗？开始下一个番茄吧！');
+    }
+
+    updateStats();
+    updateDisplay();
+    updateRing(true);
+    playAlarm();
+    saveStats();
+  }
+
+  function skipTimer() {
+    pauseTimer();
+    state.timeLeft = state.durations[state.mode];
+    state.totalTime = state.durations[state.mode];
+    updateDisplay();
+    updateRing(true);
+    timerDisplay.classList.remove('finished');
+    updatePlayButton();
+  }
+
+  function switchMode(mode) {
+    if (state.running) {
+      if (!confirm('切换模式将重置当前计时，确定吗？')) return;
+      pauseTimer();
+    }
+    state.mode = mode;
+    state.timeLeft = state.durations[mode];
+    state.totalTime = state.durations[mode];
+    updateModeUI();
+    updateDisplay();
+    updateRing(true);
+    updatePlayButton();
+    timerDisplay.classList.remove('finished');
+  }
+
+  // ========== 事件绑定 ==========
+  btnPlay.addEventListener('click', () => {
+    if (state.running) {
+      pauseTimer();
+    } else {
+      startTimer();
+    }
+  });
+
+  btnReset.addEventListener('click', () => {
+    resetTimer();
+  });
+
+  btnSkip.addEventListener('click', () => {
+    if (state.running || state.timeLeft !== state.durations[state.mode]) {
+      if (!confirm('确定跳过当前计时？')) return;
+    }
+    skipTimer();
+  });
+
+  modeTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      switchMode(tab.dataset.mode);
+    });
+  });
+
+  // 设置面板
+  btnSettings.addEventListener('click', () => {
+    settingsPanel.classList.toggle('open');
+  });
+
+  // 点击其他地方关闭设置
+  document.addEventListener('click', (e) => {
+    if (!settingsPanel.contains(e.target) && e.target !== btnSettings) {
+      settingsPanel.classList.remove('open');
+    }
+  });
+
+  // 时长设置
+  ['workDuration', 'shortBreakDuration', 'longBreakDuration'].forEach(id => {
+    const input = $('#' + id);
+    const modeKey = id.replace('Duration', '').replace(/([A-Z])/g, '-$1').toLowerCase();
+    // 修正 key 映射
+    const keyMap = {
+      'work': 'work',
+      'short-break': 'short-break',
+      'long-break': 'long-break',
+    };
+    const mode = keyMap[modeKey];
+
+    input.addEventListener('change', () => {
+      let val = parseInt(input.value);
+      if (isNaN(val) || val < 1) val = 1;
+      if (val > 120) val = 120;
+      input.value = val;
+      state.durations[mode] = val * 60;
+      if (state.mode === mode && !state.running) {
+        state.timeLeft = state.durations[mode];
+        state.totalTime = state.durations[mode];
+        updateDisplay();
+        updateRing(true);
+      }
+      saveStats();
+    });
+  });
+
+  // 提示音开关
+  $('#btnSoundToggle').addEventListener('click', () => {
+    state.soundEnabled = !state.soundEnabled;
+    updateSoundToggleUI();
+    saveStats();
+    // 播放一个简短的声音预览
+    if (state.soundEnabled) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.15);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.15);
+      } catch (e) {}
+    }
+  });
+
+  // 通知开关
+  $('#btnNotifyToggle').addEventListener('click', () => {
+    state.notifyEnabled = !state.notifyEnabled;
+    updateNotifyToggleUI();
+    saveStats();
+    if (state.notifyEnabled && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  });
+
+  // ========== 键盘快捷键 ==========
+  document.addEventListener('keydown', (e) => {
+    // 空格：开始/暂停
+    if (e.code === 'Space' && e.target === document.body) {
+      e.preventDefault();
+      if (state.running) pauseTimer(); else startTimer();
+    }
+    // R：重置
+    if (e.code === 'KeyR' && e.target === document.body) {
+      e.preventDefault();
+      resetTimer();
+    }
+    // 1/2/3：切换模式
+    if (e.code === 'Digit1' && e.target === document.body) switchMode('work');
+    if (e.code === 'Digit2' && e.target === document.body) switchMode('short-break');
+    if (e.code === 'Digit3' && e.target === document.body) switchMode('long-break');
+  });
+
+  // ========== 标题更新 ==========
+  // 定时更新浏览器标签页标题
+  setInterval(() => {
+    if (state.running) {
+      const label = state.mode === 'work' ? '🍅' : state.mode === 'short-break' ? '☕' : '🌿';
+      document.title = `${label} ${formatTime(state.timeLeft)} - 番茄钟`;
+    } else {
+      document.title = '🍅 番茄钟';
+    }
+  }, 1000);
+
+  // ========== 初始化 ==========
+  function init() {
+    loadStats();
+    state.timeLeft = state.durations[state.mode];
+    state.totalTime = state.durations[state.mode];
+    updateDisplay();
+    updateRing(true);
+    updateModeUI();
+    updatePlayButton();
+    updateStats();
+
+    // 请求通知权限
+    if (state.notifyEnabled && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  init();
+  console.log('🍅 番茄钟已就绪！');
+  console.log('  空格键  —  开始/暂停');
+  console.log('  R 键    —  重置');
+  console.log('  1/2/3   —  切换模式 (专注/小休/长休)');
+</script>
+</body>
+</html>
